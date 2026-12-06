@@ -1,0 +1,138 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Loại máy macOS (cứ để macos-26; nếu chờ máy quá lâu thì chọn macos-15)"
+        type: choice
+        default: macos-26
+        options:
+          - macos-26
+          - macos-15
+          - macos-latest
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "README.md"
+
+# Có lần build mới thì hủy lần build cũ đang chạy để đỡ tốn thời gian
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build IPA chưa ký
+    # Khi push thì inputs.runner rỗng -> dùng macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Lấy code về
+        uses: actions/checkout@v4
+
+      - name: Cài Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: In phiên bản công cụ (để dễ đọc log khi lỗi)
+        run: |
+          sw_vers
+          xcodebuild -version
+          node -v
+          npm -v
+          pod --version
+          python3 --version
+
+      - name: Cài thư viện npm
+        # Dùng npm install vì repo không có package-lock.json (người dùng không có máy tính để tạo)
+        run: npm install --no-audit --no-fund
+
+      - name: Tạo icon app 1024x1024
+        run: python3 scripts/make_icon.py
+
+      - name: Thêm nền tảng iOS (nếu chưa có) rồi đồng bộ
+        run: |
+          if [ -d "ios/App" ]; then
+            echo "Đã có thư mục ios, chỉ đồng bộ."
+          else
+            npx cap add ios
+          fi
+          npx cap sync ios
+
+      - name: Cấu hình Info.plist và icon
+        run: |
+          PLIST="ios/App/App/Info.plist"
+          set_string() {
+            /usr/libexec/PlistBuddy -c "Set :$1 \"$2\"" "$PLIST" 2>/dev/null \
+              || /usr/libexec/PlistBuddy -c "Add :$1 string \"$2\"" "$PLIST"
+          }
+          set_string NSPhotoLibraryUsageDescription "Ứng dụng cần truy cập thư viện ảnh để chọn ảnh bìa"
+          set_string NSCameraUsageDescription "Ứng dụng cần dùng máy ảnh để chụp ảnh bìa"
+          /usr/libexec/PlistBuddy -c "Set :ITSAppUsesNonExemptEncryption false" "$PLIST" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PLIST"
+
+          ICON_DIR="ios/App/App/Assets.xcassets/AppIcon.appiconset"
+          if [ -d "$ICON_DIR" ]; then
+            cp www/icon.png "$ICON_DIR/AppIcon-512@2x.png"
+            echo "Đã thay icon."
+          else
+            echo "Không thấy thư mục icon, bỏ qua."
+          fi
+
+      - name: Build archive (không ký)
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            EXPANDED_CODE_SIGN_IDENTITY="" \
+            ENABLE_USER_SCRIPT_SANDBOXING=NO \
+            2>&1 | tee "$RUNNER_TEMP/xcodebuild.log"
+
+      - name: Đóng gói thành file .ipa
+        run: |
+          APP_DIR=$(find "$RUNNER_TEMP/App.xcarchive/Products/Applications" -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -z "$APP_DIR" ]; then
+            echo "Không tìm thấy file .app trong archive"
+            exit 1
+          fi
+          rm -rf Payload BXH-unsigned.ipa
+          mkdir Payload
+          cp -R "$APP_DIR" Payload/
+          zip -qry BXH-unsigned.ipa Payload
+          ls -lh BXH-unsigned.ipa
+          unzip -l BXH-unsigned.ipa | head -n 15
+
+      - name: Tải file IPA lên mục Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: BXH-unsigned.ipa
+          path: BXH-unsigned.ipa
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Lưu log build nếu bị lỗi
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: ${{ runner.temp }}/xcodebuild.log
+          retention-days: 7
+          if-no-files-found: ignore
