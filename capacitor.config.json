@@ -1,0 +1,8 @@
+{
+  "appId": "com.manuel.bxh",
+  "appName": "BXH Cá Nhân",
+  "webDir": "www",
+  "ios": {
+    "backgroundColor": "#0f1115"
+  }
+}
