@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1115">
+  <title>BXH Cá Nhân</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>🏆 BXH Cá Nhân</h1>
+    <button id="btnTheme" class="btn icon-btn" type="button" aria-label="Đổi giao diện sáng/tối">☀️</button>
+  </header>
+
+  <main>
+    <button id="backupBanner" class="banner" type="button" hidden></button>
+
+    <section class="toolbar">
+      <input id="search" type="search" placeholder="🔍 Tìm theo tên…" autocomplete="off">
+      <div class="row2">
+        <select id="filterCategory" aria-label="Lọc theo phân loại"></select>
+        <select id="filterStatus" aria-label="Lọc theo trạng thái"></select>
+      </div>
+      <div class="row3">
+        <button id="btnAdd" class="btn primary" type="button">＋ Thêm mới</button>
+        <button id="btnExport" class="btn" type="button">⬇ Xuất JSON</button>
+        <button id="btnImport" class="btn" type="button">⬆ Nhập JSON</button>
+      </div>
+    </section>
+
+    <p id="summary" class="summary"></p>
+    <section id="list" class="list"></section>
+    <p id="empty" class="empty" hidden>Chưa có mục nào. Bấm “＋ Thêm mới” để bắt đầu nhé!</p>
+  </main>
+
+  <!-- ===== Cửa sổ Thêm / Sửa ===== -->
+  <div id="modalForm" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="formTitle">
+    <div class="sheet">
+      <h2 id="formTitle">Thêm mục mới</h2>
+
+      <label class="field">
+        <span>Tên phim/truyện <b class="req">*</b></span>
+        <input id="fTitle" type="text" maxlength="150" autocomplete="off">
+      </label>
+
+      <div class="row2">
+        <label class="field"><span>Phân loại</span><select id="fCategory"></select></label>
+        <label class="field"><span>Trạng thái</span><select id="fStatus"></select></label>
+      </div>
+
+      <div class="field">
+        <span>Ảnh bìa</span>
+        <div class="cover-edit">
+          <img id="coverPreview" class="cover-preview" alt="Xem trước ảnh bìa">
+          <div class="cover-actions">
+            <label class="btn" for="fFile">📷 Chọn ảnh từ máy</label>
+            <input id="fFile" class="visually-hidden" type="file" accept="image/*">
+            <button id="btnCoverClear" class="btn" type="button">Xóa ảnh</button>
+          </div>
+        </div>
+        <input id="fUrl" type="url" placeholder="Hoặc dán đường dẫn (URL) ảnh" autocomplete="off">
+        <small class="hint">Ảnh chọn từ máy sẽ tự nén xuống ≤300KB. Ảnh dán URL cần có mạng mới hiện.</small>
+      </div>
+
+      <div class="crit">
+        <div class="crit-head"><span>Độ cuốn hút &amp; Cốt truyện</span>
+          <input id="numA" class="num" type="number" min="1" max="10" step="0.5" inputmode="decimal" aria-label="Điểm độ cuốn hút và cốt truyện"></div>
+        <input id="rangeA" type="range" min="1" max="10" step="0.5" value="5" aria-label="Thanh điểm độ cuốn hút và cốt truyện">
+      </div>
+      <div class="crit">
+        <div class="crit-head"><span>Nhân vật &amp; Cảm xúc</span>
+          <input id="numB" class="num" type="number" min="1" max="10" step="0.5" inputmode="decimal" aria-label="Điểm nhân vật và cảm xúc"></div>
+        <input id="rangeB" type="range" min="1" max="10" step="0.5" value="5" aria-label="Thanh điểm nhân vật và cảm xúc">
+      </div>
+      <div class="crit">
+        <div class="crit-head"><span>Cảm giác đọng lại sau khi kết thúc</span>
+          <input id="numC" class="num" type="number" min="1" max="10" step="0.5" inputmode="decimal" aria-label="Điểm cảm giác đọng lại"></div>
+        <input id="rangeC" type="range" min="1" max="10" step="0.5" value="5" aria-label="Thanh điểm cảm giác đọng lại">
+      </div>
+
+      <div class="avg-box">Điểm trung bình: <strong id="avgPreview">5.0</strong> / 10</div>
+
+      <label class="field">
+        <span>Nhận xét ngắn (không bắt buộc)</span>
+        <textarea id="fComment" rows="3" maxlength="500"></textarea>
+      </label>
+
+      <p id="fError" class="error" role="alert"></p>
+      <div class="actions">
+        <button class="btn" type="button" data-close="modalForm">Hủy</button>
+        <button id="btnSave" class="btn primary" type="button">💾 Lưu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Cửa sổ Xuất JSON ===== -->
+  <div id="modalExport" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+    <div class="sheet">
+      <h2 id="exportTitle">Sao lưu dữ liệu (Xuất JSON)</h2>
+      <p>Hãy lưu file sao lưu vào app <b>Tệp</b> hoặc iCloud. Đây là cách duy nhất để không mất dữ liệu khi cài lại app.</p>
+      <button id="btnShare" class="btn primary block" type="button">📤 Lưu / Chia sẻ file JSON</button>
+      <button id="btnCopy" class="btn block" type="button">📋 Sao chép toàn bộ dữ liệu</button>
+      <p id="exportMsg" class="hint"></p>
+      <div class="actions"><button class="btn" type="button" data-close="modalExport">Đóng</button></div>
+    </div>
+  </div>
+
+  <!-- ===== Cửa sổ Nhập JSON ===== -->
+  <div id="modalImport" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="importTitle">
+    <div class="sheet">
+      <h2 id="importTitle">Khôi phục dữ liệu (Nhập JSON)</h2>
+      <label class="btn block" for="importFile">📁 Chọn file JSON sao lưu</label>
+      <input id="importFile" class="visually-hidden" type="file" accept=".json,application/json,text/plain">
+      <p id="importFileName" class="hint"></p>
+      <label class="field">
+        <span>Hoặc dán nội dung JSON đã sao chép vào đây</span>
+        <textarea id="importText" rows="4" placeholder="Dán vào đây…"></textarea>
+      </label>
+      <p id="importMsg" class="error" role="alert"></p>
+      <div class="actions">
+        <button class="btn" type="button" data-close="modalImport">Đóng</button>
+        <button id="btnDoImport" class="btn primary" type="button">Nhập dữ liệu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Hộp xác nhận ===== -->
+  <div id="modalConfirm" class="modal" hidden role="alertdialog" aria-modal="true">
+    <div class="sheet small">
+      <p id="confirmMsg" class="confirm-msg"></p>
+      <div class="actions">
+        <button id="confirmCancel" class="btn" type="button">Hủy</button>
+        <button id="confirmOk" class="btn danger" type="button">Đồng ý</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
